@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design lab</title>
+<style>
+  /* ---- Lab chrome. Leave as is: it should never compete with the options. ---- */
+  :root { --l-bg:#f6f6f5; --l-card:#fff; --l-ink:#1c1c1b; --l-dim:#6a6a67; --l-line:#dededb; --l-on:#1c1c1b; --l-on-ink:#fff; color-scheme:light; }
+  :root[data-theme=dark] { --l-bg:#161616; --l-card:#1e1e1e; --l-ink:#ececea; --l-dim:#a0a09c; --l-line:#343433; --l-on:#ececea; --l-on-ink:#161616; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body.lab { margin:0; background:var(--l-bg); color:var(--l-ink); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  .lab-top { position:sticky; top:0; z-index:100; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 24px; background:var(--l-bg); border-bottom:1px solid var(--l-line); }
+  .lab-top h1 { margin:0 auto 0 0; font-size:15px; font-weight:600; }
+  .lab-btn { font:inherit; min-height:34px; padding:0 14px; border:1px solid var(--l-line); border-radius:6px; background:var(--l-card); color:var(--l-ink); cursor:pointer; }
+  .lab-btn.lab-main { background:var(--l-on); border-color:var(--l-on); color:var(--l-on-ink); }
+  .lab-btn:focus-visible, .lab-note:focus-visible { outline:2px solid #3b82f6; outline-offset:2px; }
+  .lab-wrap { max-width:1500px; margin:0 auto; padding:20px 24px 80px; }
+  .lab-intro { max-width:70ch; margin:0; color:var(--l-dim); }
+  .lab-part { padding:28px 0; border-bottom:1px solid var(--l-line); scroll-margin-top:60px; }
+  .lab-part h2 { margin:0; font-size:17px; font-weight:600; }
+  .lab-where { margin:2px 0 14px; color:var(--l-dim); }
+  .lab-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--lab-min,260px)),1fr)); }
+  .lab-opt { display:flex; flex-direction:column; min-width:0; background:var(--l-card); border:1px solid var(--l-line); border-radius:8px; overflow:hidden; }
+  .lab-opt[data-picked=true] { border-color:var(--l-on); box-shadow:0 0 0 1px var(--l-on); }
+  .lab-head { padding:10px 12px; border-bottom:1px solid var(--l-line); }
+  .lab-head p { margin:2px 0 0; color:var(--l-dim); font-size:13px; }
+  .lab-stage { flex:1; min-width:0; padding:16px; overflow:auto; }
+  .lab-opt > .lab-btn { width:100%; min-height:40px; border:0; border-top:1px solid var(--l-line); border-radius:0; }
+  .lab-opt[data-picked=true] > .lab-btn { background:var(--l-on); color:var(--l-on-ink); }
+  .lab-note { width:100%; margin-top:12px; min-height:36px; padding:7px 10px; font:inherit; color:var(--l-ink); background:var(--l-card); border:1px solid var(--l-line); border-radius:6px; }
+  .lab-out { width:100%; height:140px; margin-top:20px; font:13px/1.5 ui-monospace,Menlo,monospace; color:var(--l-ink); background:var(--l-card); border:1px solid var(--l-line); border-radius:6px; padding:10px; }
+</style>
+<style>
+  /* ---- The project's tokens and option styles go here. ----
+     Scope every rule under .lab-stage so it can't restyle the chrome.
+     Dark values go under :root[data-theme=dark] .lab-stage. */
+</style>
+</head>
+<body class="lab">
+<script>
+/* Fill this in. `html` is the option's markup, drawn with the project's real tokens and copy.
+   - id: unique for the project and includes the batch. Picks are stored by it.
+   - min: narrowest useful column in px (phone screens about 340, full-width rows 900). */
+const LAB = {
+  project: 'example',                 // used in the storage key
+  title: 'Example: batch 1',
+  intro: 'Pick one per part, or add a note to mix them. Then press Copy picks and paste into the chat.',
+  parts: [
+    {
+      id: 'b1-save-button', title: 'Save button', where: 'Settings, every form', min: 260,
+      options: [
+        { id: 'now', name: 'Now', note: 'What ships today', html: '<button>Save</button>' },
+        { id: 'a', name: 'Quiet', note: 'Says what is saved; longer label', html: '<button>Save changes</button>' },
+        { id: 'b', name: 'Status', note: 'Confirms in place; needs a second state', html: '<button>Saved</button>' },
+      ],
+    },
+  ],
+};
+
+/* ---- Lab logic. Leave as is. ---- */
+const KEY = `lab.${LAB.project}`;
+let state = { picks: {}, notes: {} };
+try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+const ids = LAB.parts.map(p => p.id);
+if (new Set(ids).size !== ids.length) document.body.append(el('p', { textContent: 'Two parts share an id: their picks will collide.' }));
+
+const label = o => o.id === 'now' ? 'Now' : `${o.id.toUpperCase()} (${o.name})`;
+const summary = () => [LAB.title, ...LAB.parts.map(p => {
+  const o = p.options.find(x => x.id === state.picks[p.id]);
+  const note = (state.notes[p.id] || '').trim();
+  return `${p.title}: ${o ? label(o) : '—'}${note ? `. Note: ${note}` : ''}`;
+})].join('\n');
+
+const copy = el('button', { className: 'lab-btn lab-main', type: 'button' });
+const count = () => { copy.textContent = `Copy picks (${LAB.parts.filter(p => p.options.some(o => o.id === state.picks[p.id])).length}/${LAB.parts.length})`; };
+const theme = el('button', { className: 'lab-btn', type: 'button', textContent: 'Light / dark' });
+theme.onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; };
+
+const wrap = el('main', { className: 'lab-wrap' }, el('p', { className: 'lab-intro', textContent: LAB.intro }));
+copy.onclick = async () => {
+  const text = summary();
+  try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; }
+  catch {
+    // Clipboard blocked (file:// or an embedded page): show the text, selected.
+    const box = document.querySelector('.lab-out') || wrap.appendChild(el('textarea', { className: 'lab-out', readOnly: true, ariaLabel: 'Your picks' }));
+    box.value = text; box.scrollIntoView({ block: 'center' }); box.focus(); box.select();
+    copy.textContent = 'Press ⌘C to copy';
+  }
+  setTimeout(count, 1800);
+};
+
+for (const p of LAB.parts) {
+  const grid = el('div', { className: 'lab-grid' });
+  grid.style.setProperty('--lab-min', `${p.min || 260}px`);
+  const paint = () => {
+    for (const card of grid.children) {
+      const on = card.dataset.id === state.picks[p.id];
+      card.dataset.picked = on;
+      card.lastChild.textContent = on ? 'Picked' : 'Pick this';
+      card.lastChild.setAttribute('aria-pressed', on);
+    }
+    count();
+  };
+  for (const o of p.options) {
+    const stage = el('div', { className: 'lab-stage' });
+    stage.innerHTML = o.html;
+    const btn = el('button', { className: 'lab-btn', type: 'button', ariaLabel: `Pick ${label(o)} for ${p.title}` });
+    // Pressing a picked option again clears it.
+    btn.onclick = () => { if (state.picks[p.id] === o.id) delete state.picks[p.id]; else state.picks[p.id] = o.id; save(); paint(); };
+    const card = el('article', { className: 'lab-opt' },
+      el('div', { className: 'lab-head' }, el('strong', { textContent: o.id === 'now' ? 'Now' : `${o.id.toUpperCase()} · ${o.name}` }), el('p', { textContent: o.note || '' })),
+      stage, btn);
+    card.dataset.id = o.id;
+    grid.append(card);
+  }
+  const note = el('input', { className: 'lab-note', placeholder: 'Note (optional): mix, change, or why none work', value: state.notes[p.id] || '', ariaLabel: `Note for ${p.title}` });
+  note.oninput = () => { state.notes[p.id] = note.value; save(); };
+  wrap.append(el('section', { className: 'lab-part', id: p.id }, el('h2', { textContent: p.title }), el('p', { className: 'lab-where', textContent: p.where || '' }), grid, note));
+  paint();
+}
+
+document.title = LAB.title;
+document.body.append(el('header', { className: 'lab-top' }, el('h1', { textContent: LAB.title }), theme, copy), wrap);
+count();
+</script>
+</body>
+</html>
